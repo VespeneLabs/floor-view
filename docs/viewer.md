@@ -14,6 +14,7 @@ const viewer = new FloorplanViewer(container, {
   showLabels: true,      // room name labels
   colors: { wall: '#f1f5f9', room: '#dbe3ec', marker: '#6366f1', point: '#f97316', model: '#eef1f5', pipe: '#ca8a04' },
   assets,                // ModelAsset[]: 3D models for markers with `model` (see assets.md)
+  formatDiameter,        // optional: (m: number) => string for the pipeline tooltip, default "50 mm"
 });
 ```
 
@@ -21,7 +22,7 @@ The viewer appends a `.vl-viewer` element that fills `container`, and resizes wi
 
 ## Pipelines
 
-Pipelines (see [data model](data-model.md)) are drawn as tubes of their real diameter at their points' heights, in `pipeline.color` (or `colors.pipe`): a cylinder per segment, rounded joints at bends, and a fitting body where one pipeline meets another (tee or joint). There are no supports or hangers; place the Gas kit's `pipe-floor-support` model for those (see [assets](assets.md#pipe-media)). From far away a pipe of a few centimeters would be thinner than a pixel, so pipes (with their joints, tees and flow beads) are drawn at least `pipeMinWidth` pixels wide (option, default 2.5; `setPipeMinWidth(px)`, 0 for the real diameter always) and at their real size up close. For the same reason each segment also has an invisible pick cylinder at least 15 cm in radius: hovering lights up the whole pipeline, the tooltip shows its name, medium and diameter, and a click reports `{ kind: 'pipeline', id, levelId }`. Fittings (markers with `pipelineId`) are ordinary markers raised to the pipe by their `elevation`.
+Pipelines (see [data model](data-model.md)) are drawn as tubes of their real diameter at their points' heights, in `pipeline.color` (or `colors.pipe`): a cylinder per segment, rounded joints at bends, and a fitting body where one pipeline meets another (tee or joint). There are no supports or hangers; place the Gas kit's `pipe-floor-support` model for those (see [assets](assets.md#pipe-media)). From far away a pipe of a few centimeters would be thinner than a pixel, so pipes (with their joints, tees and flow beads) are drawn at least `pipeMinWidth` pixels wide (option, default 2.5; `setPipeMinWidth(px)`, 0 for the real diameter always) and at their real size up close. For the same reason each segment also has an invisible pick cylinder at least 15 cm in radius: hovering lights up the whole pipeline, the tooltip shows its name, medium and diameter (`"Main · N2 · Ø 50 mm"`; the diameter goes through the `formatDiameter` option, see [Display units](#display-units)), and a click reports `{ kind: 'pipeline', id, levelId }`. Fittings (markers with `pipelineId`) are ordinary markers raised to the pipe by their `elevation`.
 
 ## Methods
 
@@ -42,6 +43,7 @@ Pipelines (see [data model](data-model.md)) are drawn as tubes of their real dia
 | `setPipelineTints({ [pipelineId]: color \| null }, { replace? })` / `setPipelineTint(id, color \| null)` / `getPipelineTints()` | The same for pipelines, e.g. red for a leak alarm: the tint replaces the pipe color. In place, kept across `setPlan`. |
 | `setPipelineFlow(id, 'forward' \| 'reverse' \| null)` / `setPipelineFlows({ [id]: direction \| null }, { replace? })` / `getPipelineFlows()` | Show the flow in a pipeline as beads moving along it (`forward`: from its first point to its last). Kept across `setPlan`. The viewer renders every frame only while beads are visible; with `prefers-reduced-motion` they stand still. |
 | `setPipeMinWidth(px)` / `getPipeMinWidth()` | Minimum on-screen width of pipelines in pixels (default 2.5; 0 draws the real diameter always). |
+| `setFormatters({ formatLength?, formatArea?, formatDiameter? })` | Change how the viewer writes measurements (the pipeline tooltip's diameter); only the formatters given change. See [Display units](#display-units). |
 | `setShowModels(boolean)` / `getShowModels()` | Show or hide markers' 3D models (also the `showModels` option). Models are always drawn decolorized; `marker.color` is their accent. |
 | `setWallDisplay('full' \| 'low')` / `getWallDisplay()` | Draw walls at their real height or, in 3D, as low stubs that don't hide what is inside a room (also the `wallDisplay` option, default `'full'`). See [Low walls](#low-walls). |
 | `setAssets(assets)` / `getAssets()` | The 3D models markers can show (`marker.model`). Rebuilds the scene; each GLB loads once and is shared. See [3D model assets](assets.md). |
@@ -58,6 +60,10 @@ Pipelines (see [data model](data-model.md)) are drawn as tubes of their real dia
 | `screenshot()` | PNG data URL of the current view. |
 | `on(event, handler)` → unsubscribe, `off(...)` | Events (below). |
 | `dispose()` | Stop rendering, free GPU resources and remove the DOM. |
+
+## Display units
+
+Plans stay in meters. The viewer takes the same formatter options as the editor (`formatLength`, `formatArea`, `formatDiameter`, see [editor display units](editor.md#display-units)); today only `formatDiameter(m: number) => string` is used, for the diameter in a pipeline's tooltip (default `"50 mm"`, written after `Ø`). `setFormatters({ ... })` changes them later (only those given) and refreshes an open tooltip; `DEFAULT_DISPLAY_FORMATTERS` restores metric. Room labels are names, and tooltips of data layers are the host's own text.
 
 ## Low walls
 

@@ -4,6 +4,7 @@
 
 - **`FloorplanViewer`**: an interactive 2D/3D viewer (Three.js) with picking, hover tooltips, multi-level buildings, pipelines (tubes, status tints and flow animation) and **data layers** for coloring rooms, plotting points and drawing heatmaps from live data (occupancy, sensors, air quality…).
 - **`FloorplanEditor`**: an SVG editor for drawing walls, rooms, markers and **pipelines** (3D routes with heights, risers, tees and fittings, connected to equipment, with automatic routing between equipment) on a snapping grid, with selection, move/reshape, levels and undo/redo.
+- Plans are stored in meters; the labels the editor and viewer write (lengths, areas, diameters) go through formatters a host can replace, e.g. for feet and inches (see [display units](docs/editor.md#display-units)).
 - A small, versioned **JSON plan format** with a validator, so plans can be stored, exchanged and loaded safely. It is also available without Three.js or the DOM as `@vespenelabs/floorview/model`, for use on a server.
 
 It ships with **Floorview Studio** (`studio/`), a React + shadcn/ui demo app: an editor with a live 3D view, plus a **gas detection** demo (`#/gas-detection`: fixed gas detectors, an area heatmap and alarms that name the detected gas), an **air quality** monitoring demo (`#/air-quality`) and an **AI import** wizard (`#/import`): upload a scanned drawing and a Claude-based assistant asks a few questions and drafts the plan with you.

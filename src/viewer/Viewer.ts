@@ -4,6 +4,7 @@ import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer
 import { Emitter } from '../core/emitter';
 import { centerDuration, easeOutCubic, reducedMotionQuery, type CenterOnOptions, type CenterOnTarget } from '../core/motion';
 import { indexAssets, type ModelAsset } from '../model/assets';
+import { DEFAULT_DISPLAY_FORMATTERS, mergeFormatters, type DisplayFormatters } from '../model/format';
 import { clonePlan } from '../model/plan';
 import type { FloorPlan, Level, Point, Underlay } from '../model/types';
 import { toThreeColor } from './color';
@@ -15,7 +16,7 @@ const FRAME_OCCLUSION_MARGIN = 1;
 import { buildHeatmapMesh, fillHeatmap, heatmapGrid, heatmapPointsOn, type HeatmapGrid } from './heatmap';
 import type { DataLayer, HeatmapLayer, PointLayer, RoomLayer } from './layers';
 import { applyModelStyle, ModelCache, type ModelStyle } from './models';
-import { PIPE_MIN_PIXELS, PipelineFlow, updatePipeWidths, type FlowDirection, type PipelineUserData } from './pipelines';
+import { PIPE_MIN_PIXELS, PipelineFlow, pipelineTooltip, updatePipeWidths, type FlowDirection, type PipelineUserData } from './pipelines';
 import { OverlaySet, type OverlayAnchor, type OverlayPlace, type ViewerOverlay } from './overlays';
 import { PointLayerView } from './pointLayer';
 import {
@@ -47,7 +48,7 @@ export interface MarkerLevel {
 }
 
 
-export interface ViewerOptions {
+export interface ViewerOptions extends Partial<DisplayFormatters> {
   plan?: FloorPlan;
   mode?: ViewMode;
   level?: LevelSelection;
@@ -203,6 +204,7 @@ export class FloorplanViewer {
   private readonly markerTintStrength: number;
   private movableMarkers: boolean;
   private moveGrid: number;
+  private format: DisplayFormatters;
   private dragOut: boolean;
   /** What the current press started on and where the camera was, for `entitydragout`. */
   private pressed: { ref: PickInfo; position: THREE.Vector3; quaternion: THREE.Quaternion; zoom: number; target: THREE.Vector3 } | null = null;
@@ -279,6 +281,7 @@ export class FloorplanViewer {
     this.markerTintStrength = Number.isFinite(strength) ? Math.min(Math.max(strength, 0), 1) : 1;
     this.movableMarkers = options.movableMarkers ?? false;
     this.moveGrid = options.moveGrid ?? 0.25;
+    this.format = mergeFormatters(DEFAULT_DISPLAY_FORMATTERS, options);
     this.pipeMinWidth = Math.max(0, options.pipeMinWidth ?? PIPE_MIN_PIXELS);
     this.dragOut = options.dragOut ?? false;
 
@@ -1600,10 +1603,19 @@ export class FloorplanViewer {
     if (pick.kind === 'pipeline') {
       const pipe = level.pipelines.find((p) => p.id === pick.id);
       if (!pipe) return null;
-      const parts = [pipe.name, pipe.medium, `Ø ${Math.round(pipe.diameter * 1000)} mm`].filter(Boolean);
-      return parts.join(' · ');
+      return pipelineTooltip(pipe, this.format);
     }
     return null;
+  }
+
+  /**
+   * Change how measurements are written in the viewer's labels (the pipeline tooltip's diameter;
+   * plans stay in meters). Only the formatters given change; pass `DEFAULT_DISPLAY_FORMATTERS` to
+   * go back to metric.
+   */
+  setFormatters(formatters: Partial<DisplayFormatters>): void {
+    this.format = mergeFormatters(this.format, formatters);
+    this.refreshTooltip();
   }
 
   /** Live data changed under an open tooltip: update its text in place (or hide it). */

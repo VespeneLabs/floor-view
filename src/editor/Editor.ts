@@ -39,6 +39,7 @@ import {
 } from '../model/pipeline';
 import { applyPlanCommands, type PlanCommandResult } from '../model/commands';
 import { routePipeline } from '../model/routing';
+import { DEFAULT_DISPLAY_FORMATTERS, joinFormattedRange, mergeFormatters, type DisplayFormatters } from '../model/format';
 import { parseEntity } from '../model/validate';
 import type { Entity, EntityRef, FloorPlan, Level, Marker, PipePoint, Pipeline, Point, Room, Underlay, Wall } from '../model/types';
 import { orthoPoint, snapToWallFace } from './pipes';
@@ -118,13 +119,19 @@ export interface EditorDragOutEvent {
   originalEvent: PointerEvent;
 }
 
-export interface EditorOptions {
+export interface EditorOptions extends Partial<DisplayFormatters> {
   plan?: FloorPlan;
   /** Initially active level id (default: first level). */
   levelId?: string;
   tool?: EditorTool;
-  /** Grid size in meters. Default 0.25. */
+  /** Grid size in meters (the minor grid lines and the snap step). Default 0.25. */
   grid?: number;
+  /**
+   * Distance between major grid lines, in meters. Default 5. A major line is drawn where a grid
+   * line falls on a multiple of it, so make it a multiple of `grid` (e.g. 10 ft = 3.048 m with a
+   * 1 ft = 0.3048 m grid). See `setGridMajorStep`.
+   */
+  gridMajorStep?: number;
   /** Snap to grid and existing points. Default true. Hold Alt while drawing to bypass. */
   snap?: boolean;
   /** Thickness for new walls, in meters. Default 0.15. */
@@ -243,6 +250,8 @@ export class FloorplanEditor {
   /** The vertex of the selected pipeline that was pressed last: Delete removes it. */
   private activeVertex: number | null = null;
   private grid: number;
+  private gridMajorStep: number;
+  private format: DisplayFormatters;
   private snapEnabled: boolean;
   private wallThickness: number;
   /** Screen = world * scale + offset. */
@@ -272,6 +281,8 @@ export class FloorplanEditor {
     this.overlayPoints = structuredClone(options.overlayPoints ?? []);
     this.tool = this.allowedTool(options.tool ?? 'select');
     this.grid = options.grid ?? 0.25;
+    this.gridMajorStep = sanitizeMajorStep(options.gridMajorStep);
+    this.format = mergeFormatters(DEFAULT_DISPLAY_FORMATTERS, options);
     this.snapEnabled = options.snap ?? true;
     this.wallThickness = options.wallThickness ?? 0.15;
     this.assets = indexAssets(options.assets ?? []);
@@ -717,6 +728,21 @@ export class FloorplanEditor {
 
   setGrid(grid: number): void {
     this.grid = Math.max(0, grid);
+    this.render();
+  }
+
+  /** Distance between major grid lines in meters (default 5); a value that is not positive resets it. */
+  setGridMajorStep(step: number): void {
+    this.gridMajorStep = sanitizeMajorStep(step);
+    this.render();
+  }
+
+  /**
+   * Change how lengths, areas and diameters are written in the editor's labels (plans stay in
+   * meters). Only the formatters given change; pass `DEFAULT_DISPLAY_FORMATTERS` to go back to metric.
+   */
+  setFormatters(formatters: Partial<DisplayFormatters>): void {
+    this.format = mergeFormatters(this.format, formatters);
     this.render();
   }
 
@@ -1624,7 +1650,7 @@ export class FloorplanEditor {
       const c = polygonCentroid(room.points);
       const label = svg('text', { x: c.x, y: c.y, 'font-size': 12 * px, class: 'vl-editor__label', 'text-anchor': 'middle' }, w);
       svg('tspan', { x: c.x, dy: 0 }, label).textContent = room.name;
-      svg('tspan', { x: c.x, dy: 14 * px, class: 'vl-editor__sublabel' }, label).textContent = `${polygonArea(room.points).toFixed(1)} m²`;
+      svg('tspan', { x: c.x, dy: 14 * px, class: 'vl-editor__sublabel' }, label).textContent = this.format.formatArea(polygonArea(room.points));
     }
 
     this.renderPipelines(level, px);
@@ -1714,7 +1740,7 @@ export class FloorplanEditor {
     }
     for (const { at, zs } of spots) {
       svg('text', { x: at.x + 8 * px, y: at.y - 8 * px, 'font-size': 11 * px, class: 'vl-editor__pipe-z' }, this.world).textContent =
-        `${zs.map((z) => z.toFixed(2)).join(' → ')} m`;
+        joinFormattedRange(zs.map((z) => this.format.formatLength(z)));
     }
   }
 
@@ -1763,11 +1789,11 @@ export class FloorplanEditor {
       if (cursor && last) {
         const len = distance(last, cursor);
         svg('text', { x: cursor.x + 10 * px, y: cursor.y - 10 * px, 'font-size': 12 * px, class: 'vl-editor__measure' }, w).textContent =
-          `${len > 0 ? `${len.toFixed(2)} m · ` : ''}z ${this.pipe.elevation.toFixed(2)} m`;
+          `${len > 0 ? `${this.format.formatLength(len)} · ` : ''}z ${this.format.formatLength(this.pipe.elevation)}`;
       }
     } else if (this.tool === 'pipe' && cursor) {
       svg('text', { x: cursor.x + 10 * px, y: cursor.y - 10 * px, 'font-size': 12 * px, class: 'vl-editor__measure' }, w).textContent =
-        `z ${this.pipe.elevation.toFixed(2)} m`;
+        `z ${this.format.formatLength(this.pipe.elevation)}`;
     } else if (draft) {
       const pts = cursor ? [...draft.points, cursor] : draft.points;
       if (draft.kind === 'room' && pts.length >= 3) {
@@ -1784,7 +1810,7 @@ export class FloorplanEditor {
       if (cursor && last) {
         const len = distance(last, cursor);
         if (len > 0) {
-          svg('text', { x: cursor.x + 10 * px, y: cursor.y - 10 * px, 'font-size': 12 * px, class: 'vl-editor__measure' }, w).textContent = `${len.toFixed(2)} m`;
+          svg('text', { x: cursor.x + 10 * px, y: cursor.y - 10 * px, 'font-size': 12 * px, class: 'vl-editor__measure' }, w).textContent = this.format.formatLength(len);
         }
       }
     }
@@ -1823,7 +1849,11 @@ export class FloorplanEditor {
     const x1 = (width - ox) / scale;
     const y0 = Math.floor(-oy / scale / step) * step;
     const y1 = (height - oy) / scale;
-    const isMajor = (v: number) => Math.abs(v - Math.round(v)) < 1e-6 && Math.round(v) % 5 === 0;
+    const major = this.gridMajorStep;
+    const isMajor = (v: number) => {
+      const k = v / major;
+      return Math.abs(k - Math.round(k)) < 1e-6;
+    };
 
     for (let x = x0; x <= x1; x += step) {
       const sx = Math.round(x * scale + ox) + 0.5;
@@ -1834,6 +1864,11 @@ export class FloorplanEditor {
       svg('line', { x1: 0, y1: sy, x2: width, y2: sy, class: isMajor(y) ? 'is-major' : undefined }, g);
     }
   }
+}
+
+/** A major grid step: positive and finite, else the default 5 m. */
+function sanitizeMajorStep(step: number | undefined): number {
+  return step !== undefined && Number.isFinite(step) && step > 0 ? step : 5;
 }
 
 /**

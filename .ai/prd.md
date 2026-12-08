@@ -58,7 +58,7 @@ Priority labels: Must (core of the product), Should (important, first to cut), C
 
 ### 3.2 Floor plan editor (Must)
 
-- FR-EDT-01: The editor draws the active level as SVG on a grid (major lines every 5 m) and fills its container.
+- FR-EDT-01: The editor draws the active level as SVG on a grid (major lines every `gridMajorStep`, default 5 m) and fills its container.
 - FR-EDT-02: Tools: Select (`V`), Wall (`W`, connected walls click by click), Room (`R`, polygon closed by clicking the first corner, `Enter` or right-click), Marker (`M`) and Pan (`H`).
 - FR-EDT-03: Points snap to the grid and to existing wall ends and room corners. `Shift` constrains drawing to 45° steps; `Alt` turns snapping off temporarily.
 - FR-EDT-04: Select can move entities and reshape walls and rooms by their handles. A drag is one undo step.
@@ -72,6 +72,7 @@ Priority labels: Must (core of the product), Should (important, first to cut), C
 - FR-EDT-12: Hosts can limit the available tools (`tools`) and switch the editor to read-only, where the user can select, pan and zoom but not change the plan.
 - FR-EDT-14: `applyCommands` applies a list of plan commands as one undo step, keeping the view, level and selection; `removeEntity(ref)` removes an entity without selecting it first; `updateEntity` refuses patches that would make an entity invalid.
 - FR-EDT-15: With `dragOut`, a drag that starts on an entity (in the editor also an overlay point, in the viewer also a data point) and leaves the editor or viewer is cancelled and reported (`entitydragout`), so a host can let users drop references to plan entities on its own UI. Off by default.
+- FR-EDT-16: Display units: the host can pass `formatLength`, `formatArea` and `formatDiameter` (options and `setFormatters`) to the editor and the viewer. They write the measurement labels (side lengths while drawing, the pipe tool's length and height, pipe vertex heights, room areas, the pipeline tooltip's diameter); the defaults are the metric labels. Plans, methods, plan commands and `describePlan` stay in meters.
 - FR-EDT-13: `centerOn({ levelId, position })` pans the editor the same way as the viewer's (FR-VIEW-09), keeping the zoom.
 
 ### 3.3 2D/3D viewer (Must)

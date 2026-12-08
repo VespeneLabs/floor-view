@@ -65,3 +65,12 @@ export {
   type PlanCommandType,
 } from './commands';
 export { describePlan, type DescribePlanOptions } from './describe';
+export {
+  DEFAULT_DISPLAY_FORMATTERS,
+  formatMeters,
+  formatMillimeters,
+  formatSquareMeters,
+  joinFormattedRange,
+  mergeFormatters,
+  type DisplayFormatters,
+} from './format';
