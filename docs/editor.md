@@ -10,6 +10,7 @@ const editor = new FloorplanEditor(container, {
   levelId,            // optional, defaults to the first level
   tool: 'select',     // 'select' | 'wall' | 'room' | 'marker' | 'pipe' | 'pan'
   grid: 0.25,         // grid size in meters
+  gridMajorStep: 5,   // distance between major grid lines in meters
   snap: true,         // snap to the grid and to existing wall endpoints / room corners
   wallThickness: 0.15,
   tools: ['select', 'pan'], // optional: the tools the user may use (default: all)
@@ -17,6 +18,7 @@ const editor = new FloorplanEditor(container, {
   overlayPoints: [],        // optional: host-managed points on top (see below)
   assets: [],               // optional: ModelAsset[] for markers with a 3D model (see assets.md)
   pipe: { elevation: 2.6, diameter: 0.05 }, // optional: settings for new pipelines (see "Pipelines")
+  formatLength, formatArea, formatDiameter, // optional: how labels write measurements (see "Display units")
 });
 ```
 
@@ -86,6 +88,8 @@ editor.on('pipesettingschange', (settings) => toolbar.update(settings)); // also
 | `deleteSelection()` | Delete the selected entity. |
 | `undo()` / `redo()` / `canUndo()` / `canRedo()` | Snapshot-based history (200 steps). |
 | `setGrid(m)` / `setSnap(bool)` / `setWallThickness(m)` | Drawing settings. |
+| `setGridMajorStep(m)` | Distance between major grid lines (also the `gridMajorStep` option, default 5 m). See [Display units](#display-units). |
+| `setFormatters({ formatLength?, formatArea?, formatDiameter? })` | Change how the editor's labels write measurements; only the formatters given change. See [Display units](#display-units). |
 | `setUnderlay({ url, x, y, width, height, opacity? } \| null)` / `getUnderlay()` | Show a reference image (e.g. a scanned drawing) under the plan, positioned in plan meters, for tracing. Not saved in the plan. `fitView()` frames it when the level is empty. |
 | `availableTools()` / `setTools(tools)` | The tools the user may use. `setTool` and the keyboard shortcuts ignore the others; if the current tool is removed, the first allowed one becomes active. The editor has no toolbar of its own, so render only `availableTools()` in yours. |
 | `isReadOnly()` / `setReadOnly(bool)` | Read-only mode (below). |
@@ -100,6 +104,33 @@ editor.on('pipesettingschange', (settings) => toolbar.update(settings)); // also
 | `fitView()` / `dispose()` | |
 
 Every public mutation is one undoable step. A whole drag also counts as one step.
+
+## Display units
+
+Plans are always stored in meters, and every method takes and returns meters. Only the labels the editor writes go through formatters that the host can replace, e.g. for US units:
+
+| Option | Signature | Default | Used for |
+| --- | --- | --- | --- |
+| `formatLength` | `(m: number) => string` | `"2.60 m"` (`formatMeters`) | the length of a wall or room side while drawing, the pipe tool's label (`"3.00 m · z 2.60 m"`, length and height) and the heights at a selected pipeline's vertices |
+| `formatArea` | `(m2: number) => string` | `"12.5 m²"` (`formatSquareMeters`) | a room's area under its name |
+| `formatDiameter` | `(m: number) => string` | `"50 mm"` (`formatMillimeters`) | not used by the editor today; accepted so one formatter set fits both components |
+
+Each formatter returns the whole label, unit included. The defaults are exported as `DEFAULT_DISPLAY_FORMATTERS` (also from `@vespenelabs/floorview/model`), so a host can go back to metric with `editor.setFormatters(DEFAULT_DISPLAY_FORMATTERS)`. At a riser the heights are joined as `"0.50 → 2.60 m"`: a unit that every height ends in (the text after the last space, if it has no digit) is written once.
+
+The grid's minor step is the `grid` option (also the snap step; when zoomed out the editor draws every second, fourth… line). Major lines fall every `gridMajorStep` meters (default 5); a major line is drawn where a grid line falls on a multiple of it, so make it a multiple of `grid`.
+
+```ts
+const FT = 0.3048;
+const editor = new FloorplanEditor(container, {
+  grid: FT / 2,           // 6 in
+  gridMajorStep: 10 * FT, // a major line every 10 ft
+  formatLength: (m) => `${(m / FT).toFixed(1)} ft`,
+  formatArea: (m2) => `${Math.round(m2 / FT / FT)} ft²`,
+  formatDiameter: (m) => `${(m / 0.0254).toFixed(1)} in`,
+});
+```
+
+The [plan commands](commands.md) and `describePlan` stay in meters.
 
 ## Events
 
@@ -182,7 +213,7 @@ All editor colors come from CSS custom properties on `.vl-editor`, so a host app
 | Variable | Used for |
 | --- | --- |
 | `--vl-editor-bg` | canvas background, text halos, handle fill |
-| `--vl-grid`, `--vl-grid-major` | grid lines (major lines every 5 m) |
+| `--vl-grid`, `--vl-grid-major` | grid lines (major lines every `gridMajorStep`, default 5 m) |
 | `--vl-wall` | walls |
 | `--vl-room`, `--vl-room-stroke` | rooms without their own `color`, room outlines |
 | `--vl-marker`, `--vl-marker-stroke` | markers without their own `color`, marker outline |

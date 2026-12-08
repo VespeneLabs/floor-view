@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import { pipelineJunctions, pipelineLength, pointAlongPipeline } from '../model/pipeline';
+import type { DisplayFormatters } from '../model/format';
 import type { Level, PipePoint, Pipeline } from '../model/types';
 import { toThreeColor } from './color';
 
 const RADIAL_SEGMENTS = 16;
+
+/** Hover text of a pipeline: name, medium and diameter (`"Gas main · N2 · Ø 50 mm"`). */
+export function pipelineTooltip(pipe: Pipeline, format: Pick<DisplayFormatters, 'formatDiameter'>): string {
+  return [pipe.name, pipe.medium, `Ø ${format.formatDiameter(pipe.diameter)}`].filter(Boolean).join(' · ');
+}
 /**
  * Minimum pick radius (m). Real pipes are a few cm thick, a pixel or two on screen, so each segment
  * also gets an invisible (no color, no depth) hit cylinder at least this thick, flagged
