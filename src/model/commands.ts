@@ -1,4 +1,4 @@
-import type { ModelAsset } from './assets';
+import { fittingOptions, type ModelAsset } from './assets';
 import { polygonArea } from './geometry';
 import type { PipeMedium } from './pipeline';
 import { syncPipelineLinks } from './pipeline';
@@ -687,15 +687,6 @@ const HANDLERS: Record<PlanCommandType, (ctx: Context, o: Input) => void> = {
   },
 };
 
-function fittingOffset(assets: ReadonlyMap<string, ModelAsset> | null): (marker: Marker) => number | null {
-  return (marker) => {
-    if (!marker.model) return 0;
-    const asset = assets?.get(marker.model);
-    if (!asset || asset.mounted) return null;
-    return (asset.size.height * (marker.scale ?? 1)) / 2;
-  };
-}
-
 /**
  * Validate and apply a list of commands to a copy of `plan`. All or nothing: either every command
  * is valid and the new plan is returned with the ids of what was created, or the plan is left
@@ -746,7 +737,7 @@ export function applyPlanCommands(plan: FloorPlan, commands: readonly unknown[],
   });
   if (errors.length) return { ok: false, errors };
 
-  for (const level of ctx.plan.levels) syncPipelineLinks(level, { fittingOffset: fittingOffset(assets) });
+  for (const level of ctx.plan.levels) syncPipelineLinks(level, fittingOptions(assets));
   try {
     parsePlan(ctx.plan);
   } catch (err) {

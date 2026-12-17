@@ -42,6 +42,7 @@ interface ModelAsset {
   description?: string;       // for search and AI matching (see below)
   ai?: boolean;               // false: keep out of AI catalogs (default true)
   mounted?: boolean;          // wall-mounted: keep the file's height above its origin (default false)
+  pipeHeight?: number;        // pipe-mounted: height of the pipe connection in meters
 }
 ```
 
@@ -81,10 +82,10 @@ export const PUMPS: ModelKit = {
   prefix: 'acme/pumps',             // ids: acme/pumps/<model>
   category: 'Pumps',                // picker group
   models: [
-    // [file name, display name, width, depth, height, description?, mounted?] (meters)
+    // [file name, display name, width, depth, height, description?, mounted?, pipeHeight?] (meters)
     ['booster', 'Booster pump', 0.6, 0.4, 0.8, 'Booster pump skid (0.6 × 0.4 m); drawn as a small rectangle. Synonyms: pressure pump.'],
     ['control-panel', 'Pump control panel', 0.5, 0.2, 1.7, 'Wall-mounted pump control panel at 1.2–1.7 m.', true],
-    // or objects: { model, name, size: { width, depth, height }, description?, mounted?, ai?, scale?, category? }
+    // or objects: { model, name, size: { width, depth, height }, description?, mounted?, pipeHeight?, ai?, scale?, category? }
   ],
 };
 
@@ -103,6 +104,7 @@ const editor = new FloorplanEditor(editorEl, { plan, assets });
 | Units | Meters. Other units: set the kit's (or a model's) `scale`. |
 | Facing | The front faces glTF **+Z**, which is plan +y (down the page) at rotation 0. Blender's exporter turns −Y into +Z. |
 | Origin | Anything: the viewer centers the model on the marker by its bounding box and sets its lowest point on the floor. |
+| Pipe-mounted | Author the model with its pipe along x and set `pipeHeight` to the height of the pipe axis above the model's lowest point (above the origin for a `mounted` model). On a pipeline the connection then sits exactly on the pipe, at any marker scale. |
 | Wall-mounted | Author the model at its mounting height above the origin (the floor) and set `mounted`: the viewer then keeps that height. `size.height` is the top's height above the floor. |
 | Size | `size` is the bounding box in meters (`width` x, `depth` plan y, `height` up). It drives the editor footprint and the loading placeholder, so measure it from the file. |
 | Accent | Name materials `accent…` for the parts that should take the marker color in the clay look (valves, pipes, knobs); without them the whole model is tinted. |
@@ -116,7 +118,7 @@ const editor = new FloorplanEditor(editorEl, { plan, assets });
 
 ## The Gas kit (`@vespenelabs/floorview/gas`)
 
-66 industrial gas and cleanroom models made for Floorview (including four wall-mounted pressure regulators: `cylinder-regulator`, `point-of-use-regulator`, `regulator-panel-2` and `regulator-panel-4`, authored at 1.3 m and marked `mounted`, and a floor-standing `pipe-floor-support`), in the same clean "white model with accents" style:
+71 industrial gas and cleanroom models made for Floorview (including four wall-mounted pressure regulators: `cylinder-regulator`, `point-of-use-regulator`, `regulator-panel-2` and `regulator-panel-4`, authored at 1.3 m and marked `mounted`, and a floor-standing `pipe-floor-support`), in the same clean "white model with accents" style:
 
 | Group | Models |
 | --- | --- |
@@ -163,6 +165,8 @@ editor.setPipeSettings({ medium: n2.id, color: n2.color, diameter: n2.diameter, 
 ```
 
 Fittings from the kit (valve boxes, regulators, the old `pipe-run`/`pipe-tee` models) snap onto drawn pipelines with the marker tool; see [editor](editor.md#pipelines). The old pipe section models (`pipe-run`, `pipe-run-long`, `pipe-run-corner`, `pipe-run-tee`, `pipe-riser`) are `ai: false`: the AI assistant draws pipelines instead, and takes `GAS_MEDIA` as its media list (see [architect](architect.md#pipelines)).
+
+**Inline fittings.** `inline-gas-meter`, `inline-ball-valve`, `inline-regulator`, `inline-shutoff-valve` and `inline-transmitter` are pipe-mounted (`pipeHeight`): placed on a pipeline with the marker tool, they take its height and direction.
 
 **Pipe supports.** The viewer draws pipelines without supports. For a realistic plan, place **Pipe support** (`pipe-floor-support`) markers along a run: with the marker tool they snap under the pipe and turn across it, and since the model is `mounted` they stay on the floor instead of being raised to the pipe. The model holds one pipe at 2.6 m, the editor's default pipe height.
 

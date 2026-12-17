@@ -164,6 +164,12 @@ export interface SyncPipelineLinksOptions {
    */
   fittingOffset?: (marker: Marker) => number | null;
   /**
+   * Height of a pipe-mounted fitting's pipe connection above its `elevation`. It puts the
+   * connection exactly on the pipe, so on a low pipe `elevation` can be negative. Return null to
+   * use `fittingOffset`. See `fittingOptions` for both from a model catalog.
+   */
+  connectionHeight?: (marker: Marker) => number | null;
+  /**
    * Keep the segment at a moved end horizontal or vertical when it was before: the next corner
    * slides along with the end (see `movePipelineEnd`). Default true.
    */
@@ -229,6 +235,11 @@ export function syncPipelineLinks(level: Level, options: SyncPipelineLinksOption
     const hit = pipe && nearestPointOnPipeline(pipe, marker.position);
     if (!hit) continue;
     marker.position = { x: hit.point.x, y: hit.point.y };
+    const connection = options.connectionHeight?.(marker) ?? null;
+    if (connection !== null) {
+      marker.elevation = round(hit.point.z - connection);
+      continue;
+    }
     const offset = options.fittingOffset ? options.fittingOffset(marker) : 0;
     if (offset !== null) marker.elevation = Math.max(0, round(hit.point.z - offset));
   }

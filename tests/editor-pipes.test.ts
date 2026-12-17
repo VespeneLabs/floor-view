@@ -293,6 +293,32 @@ describe('pipe tool: connections', () => {
     expect(markers()[1]).not.toHaveProperty('elevation');
   });
 
+  it('puts the pipe connection of a pipe-mounted model on the pipe, at any scale and height', () => {
+    const main = pipe('main', [pt(0, 0, 2.6), pt(10, 0, 2.6)]);
+    const low = pipe('low', [pt(0, 5, 0.5), pt(10, 5, 0.5)]);
+    const assets = [
+      { id: 'meter', name: 'Meter', url: 'meter.glb', size: { width: 0.4, depth: 0.2, height: 0.4 }, pipeHeight: 0.1 },
+      { id: 'wall', name: 'Regulator', url: 'wall.glb', size: { width: 0.2, depth: 0.2, height: 1.5 }, mounted: true, pipeHeight: 1.4 },
+    ];
+    const { editor, click, markers } = setup(planWith({ pipelines: [main, low] }));
+    editor.setAssets(assets);
+    editor.setTool('marker');
+    editor.setMarkerTemplate({ model: 'meter', scale: 2 });
+    click(3, 0.05);
+    editor.setMarkerTemplate({ model: 'wall' });
+    click(6, 0.05);
+    click(6, 5.05); // lower than the model's own mounting height
+    click(6, 2.5); // away from a pipe: it keeps its own height
+    expect(markers()[0]).toMatchObject({ pipelineId: 'main', elevation: 2.4 });
+    expect(markers()[1]).toMatchObject({ pipelineId: 'main', elevation: 1.2 });
+    expect(markers()[2]).toMatchObject({ pipelineId: 'low', elevation: -0.9 });
+    expect(markers()[3]).not.toHaveProperty('pipelineId');
+    expect(markers()[3]).not.toHaveProperty('elevation');
+    // A new scale keeps the connection on the pipe.
+    editor.updateEntity({ kind: 'marker', id: markers()[0]!.id, levelId: editor.getActiveLevel().id }, { scale: 1 });
+    expect(markers()[0]).toMatchObject({ elevation: 2.5 });
+  });
+
   it('slides fittings along their pipeline; Alt-drag detaches them', () => {
     const main = pipe('main', [pt(0, 0, 3), pt(10, 0, 3), pt(10, 6, 3)]);
     const valve = marker('valve', 4, 0, { pipelineId: 'main', rotation: 180, elevation: 3 });

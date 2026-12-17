@@ -1,3 +1,4 @@
+import type { SyncPipelineLinksOptions } from './pipeline';
 import type { Marker, Point } from './types';
 
 /**
@@ -37,11 +38,19 @@ export interface ModelAsset {
    * on the floor; `size.height` is then the height of its top above the floor. Default false.
    */
   mounted?: boolean;
+  /**
+   * Pipe-mounted model (a valve, a meter, an inline regulator): height in meters (after `scale`,
+   * before the marker's own scale) of its pipe connection above the model's lowest point, or above
+   * the file's origin for a `mounted` one. On a pipeline the connection sits exactly at the pipe's
+   * height. Author the model with the pipe running along its width (x). Without it, a model on a
+   * pipeline is centered on the pipe, or keeps its height when `mounted`.
+   */
+  pipeHeight?: number;
 }
 
 /**
  * One model of a {@link ModelKit}, as a compact tuple (handy for generated catalogs):
- * `[file name, display name, width, depth, height, description?, mounted?]`, sizes in meters.
+ * `[file name, display name, width, depth, height, description?, mounted?, pipeHeight?]`, sizes in meters.
  */
 export type KitModelTuple = readonly [
   model: string,
@@ -51,6 +60,7 @@ export type KitModelTuple = readonly [
   height: number,
   description?: string,
   mounted?: boolean,
+  pipeHeight?: number,
 ];
 
 /** One model of a {@link ModelKit}, as an object (handy for hand-written catalogs). */
@@ -61,6 +71,8 @@ export interface KitModelEntry {
   size: ModelAsset['size'];
   description?: string;
   mounted?: boolean;
+  /** See `ModelAsset.pipeHeight`. */
+  pipeHeight?: number;
   ai?: boolean;
   /** Overrides the kit's `scale`. */
   scale?: number;
@@ -110,6 +122,7 @@ export function kitAssets(kit: ModelKit, baseUrl: string): ModelAsset[] {
       ...(e.description ? { description: e.description } : {}),
       ...(scale !== undefined && scale !== 1 ? { scale } : {}),
       ...(e.mounted ? { mounted: true } : {}),
+      ...(e.pipeHeight === undefined ? {} : { pipeHeight: e.pipeHeight }),
       ...(e.ai === false ? { ai: false } : {}),
     };
   });
@@ -119,13 +132,35 @@ function isTuple(m: KitModelTuple | KitModelEntry): m is KitModelTuple {
   return Array.isArray(m);
 }
 
-function tupleEntry([model, name, width, depth, height, description, mounted]: KitModelTuple): KitModelEntry {
-  return { model, name, size: { width, depth, height }, description, mounted };
+function tupleEntry([model, name, width, depth, height, description, mounted, pipeHeight]: KitModelTuple): KitModelEntry {
+  return { model, name, size: { width, depth, height }, description, mounted, pipeHeight };
 }
 
 /** Index assets by id (later entries win). */
 export function indexAssets(assets: readonly ModelAsset[]): Map<string, ModelAsset> {
   return new Map(assets.map((a) => [a.id, a]));
+}
+
+/**
+ * How markers that show `assets` sit on their pipeline, for `syncPipelineLinks`: a pipe-mounted
+ * model (`pipeHeight`) with its connection at the pipe's height, a wall-mounted one at its own
+ * height, any other model centered on the pipe. A marker without a model is at the pipe's height;
+ * one with an unknown model keeps its elevation.
+ */
+export function fittingOptions(assets: ReadonlyMap<string, ModelAsset> | null): Pick<SyncPipelineLinksOptions, 'fittingOffset' | 'connectionHeight'> {
+  const assetOf = (marker: Marker): ModelAsset | undefined => (marker.model ? assets?.get(marker.model) : undefined);
+  return {
+    connectionHeight: (marker) => {
+      const height = assetOf(marker)?.pipeHeight;
+      return height === undefined ? null : height * (marker.scale ?? 1);
+    },
+    fittingOffset: (marker) => {
+      if (!marker.model) return 0;
+      const asset = assetOf(marker);
+      if (!asset || asset.mounted) return null;
+      return (asset.size.height * (marker.scale ?? 1)) / 2;
+    },
+  };
 }
 
 /** Rotate `p` around `center` by `degrees` (clockwise on screen, since plan y grows down). */

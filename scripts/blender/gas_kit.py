@@ -82,6 +82,9 @@ class Model:
         # Wall-mounted: modelled at its mounting height above z = 0 (the floor); the catalog marks
         # it `mounted` so the viewer keeps that height instead of setting the model on the floor.
         self.mounted = False
+        # Pipe-mounted: the height (z) of the pipe axis, which runs along x. The catalog then has the
+        # height of the connection above the model's lowest point (`pipeHeight`).
+        self.pipe_z = None
 
     def _tag(self, faces, mat):
         idx = self.names.index(mat)
@@ -1606,6 +1609,92 @@ def point_of_use_regulator():
     return regulator_panel(1, 0.24)
 
 
+# --------------------------------------------------------------- pipe-mounted (inline) fittings
+# Drawn around a DN50 pipe along x, at z = 0; `pipe_z` tells the catalog where the pipe is.
+
+def inline_body(m, length, flange_r=0.083):
+    """The pipe stub of a fitting with a bolted flange at each end."""
+    m.pipe_z = 0.0
+    m.cyl(0.034, length, (0, 0, 0), 'metal', 'X')
+    for s in (-1, 1):
+        x = s * (length / 2 - 0.012)
+        m.cyl(flange_r, 0.024, (x, 0, 0), 'metal', 'X', seg=32)
+        for i in range(4):                                                           # flange bolts
+            a = math.pi / 4 + i * math.pi / 2
+            r = flange_r - 0.018
+            m.cyl(0.009, 0.044, (x, r * math.cos(a), r * math.sin(a)), 'dark', 'X', seg=6)
+
+
+def inline_gas_meter():
+    """Turbine gas meter: a drum in the line with the index head on top."""
+    m = Model()
+    inline_body(m, 0.4, 0.1)
+    m.cyl(0.095, 0.24, (0, 0, 0), 'accent', 'X', seg=40)
+    for s in (-1, 1):                                                                # cones to the flanges
+        m.cyl(0.095, 0.05, (s * 0.145, 0, 0), 'accent', 'X', r2=0.07 if s > 0 else 0.095, seg=40)
+    m.vcyl(0.035, 0.06, 0, 0, 0.085, 'metal')
+    m.vcyl(0.07, 0.05, 0, 0, 0.14, 'body', seg=32)
+    m.box(0.15, 0.1, 0.09, 0, 0, 0.185, 'body')                                      # index head
+    m.box(0.11, 0.006, 0.045, 0, -0.051, 0.21, 'dark', bevel=0.002)                   # counter window
+    m.cyl(0.012, 0.03, (0.09, 0, 0.225), 'dark', 'X', seg=12)                        # pulse output
+    return m
+
+
+def inline_ball_valve():
+    """Manual ball valve with a lever along the pipe (open)."""
+    m = Model()
+    inline_body(m, 0.23)
+    m.sphere(0.062, (0, 0, 0), 'metal')
+    m.vcyl(0.022, 0.07, 0, 0, 0.045, 'metal')
+    m.box(0.05, 0.04, 0.014, 0, 0, 0.11, 'dark', bevel=0.003)
+    m.box(0.24, 0.028, 0.01, 0.1, 0, 0.122, 'accent', bevel=0.003)                   # lever
+    m.box(0.09, 0.034, 0.018, 0.18, 0, 0.118, 'accent', bevel=0.005)
+    return m
+
+
+def inline_regulator():
+    """Spring-loaded gas pressure regulator: a wide diaphragm housing above the line, a gauge."""
+    m = Model()
+    inline_body(m, 0.3)
+    m.sphere(0.07, (0, 0, 0), 'metal')
+    m.vcyl(0.04, 0.08, 0, 0, 0.04, 'metal')
+    m.vcyl(0.14, 0.03, 0, 0, 0.115, 'accent', r2=0.15, seg=40)                       # diaphragm housing
+    m.vcyl(0.155, 0.014, 0, 0, 0.145, 'metal', seg=40)
+    m.vcyl(0.15, 0.04, 0, 0, 0.159, 'accent', r2=0.06, seg=40)
+    m.vcyl(0.042, 0.13, 0, 0, 0.195, 'accent', seg=28)                               # spring bonnet
+    m.vcyl(0.03, 0.02, 0, 0, 0.325, 'dark', seg=16)
+    m.cyl(0.03, 0.02, (0.1, 0.0, -0.075), 'body', 'Y', seg=24)                       # outlet gauge
+    m.vcyl(0.007, 0.05, 0.1, 0, -0.06, 'metal', seg=10)
+    return m
+
+
+def inline_shutoff_valve():
+    """Solenoid safety shut-off valve: a square body with the coil and its junction box."""
+    m = Model()
+    inline_body(m, 0.26)
+    m.box(0.13, 0.13, 0.13, 0, 0, -0.065, 'metal')
+    m.vcyl(0.05, 0.02, 0, 0, 0.065, 'metal')
+    m.vcyl(0.045, 0.13, 0, 0, 0.085, 'accent', seg=32)                               # coil
+    m.vcyl(0.02, 0.02, 0, 0, 0.215, 'dark', seg=16)
+    m.box(0.06, 0.05, 0.07, 0, -0.065, 0.11, 'dark')                                  # junction box
+    m.cyl(0.01, 0.03, (0, -0.065, 0.1), 'metal', 'Z', seg=10)
+    return m
+
+
+def inline_transmitter():
+    """Pressure or temperature transmitter on a short stem from a clamp on the pipe."""
+    m = Model()
+    m.pipe_z = 0.0
+    m.cyl(0.04, 0.05, (0, 0, 0), 'metal', 'X')                                       # saddle clamp
+    m.vcyl(0.02, 0.03, 0, 0, 0.03, 'metal', seg=6)
+    m.vcyl(0.01, 0.07, 0, 0, 0.055, 'metal', seg=12)
+    m.vcyl(0.022, 0.03, 0, 0, 0.12, 'metal', seg=20)
+    m.cyl(0.048, 0.085, (0, 0, 0.19), 'accent', 'Y', seg=32)                         # round head
+    m.cyl(0.036, 0.006, (0, -0.045, 0.19), 'dark', 'Y', seg=32)                       # display
+    m.cyl(0.013, 0.04, (0.06, 0, 0.19), 'dark', 'X', seg=12)                         # cable gland
+    return m
+
+
 MODELS = [
     ('gas-cylinder', 'Gas cylinder', gas_cylinder,
      'Single compressed-gas cylinder (about 0.23 m wide, 1.45 m tall) with valve and cap; drawn as a small circle, often in rows along walls or in cylinder stores. Synonyms: gas bottle, gas tank.'),
@@ -1744,6 +1833,16 @@ MODELS = [
      'Wall-mounted backplate (0.45 m wide) at 1.3 m with two pressure regulators and their gauges; a two-gas or duty/standby supply point. Synonyms: gas panel, twin regulator, changeover panel.'),
     ('point-of-use-regulator', 'Point-of-use regulator', point_of_use_regulator,
      'Single pressure regulator with two gauges on a small wall plate at 1.3 m; final pressure control next to a bench, tool or instrument. Synonyms: POU regulator, line regulator, outlet point.'),
+    ('inline-gas-meter', 'Inline gas meter', inline_gas_meter,
+     'Turbine gas meter in a pipe (0.4 m long, flanged) with a counter head on top; measures the gas flow of a line or a building. Sits on a pipeline. Synonyms: flow meter, gas counter, turbine meter, rotary meter.'),
+    ('inline-ball-valve', 'Inline ball valve', inline_ball_valve,
+     'Manual ball valve in a pipe (0.23 m long, flanged) with a lever handle; shuts a gas line by hand. Sits on a pipeline. Synonyms: shut-off valve, isolation valve, gas cock, stop valve.'),
+    ('inline-regulator', 'Inline pressure regulator', inline_regulator,
+     'Spring-loaded gas pressure regulator in a pipe (0.3 m long, flanged) with a round diaphragm housing and a gauge; lowers the line pressure. Sits on a pipeline. Synonyms: pressure reducer, governor, gas pressure control valve.'),
+    ('inline-shutoff-valve', 'Inline safety shut-off valve', inline_shutoff_valve,
+     'Solenoid safety shut-off valve in a pipe (0.26 m long, flanged) with an electric coil and junction box; closes the gas line on an alarm. Sits on a pipeline. Synonyms: solenoid valve, emergency shut-off valve, gas safety valve, ESD valve.'),
+    ('inline-transmitter', 'Pipe transmitter', inline_transmitter,
+     'Pressure or temperature transmitter on a short stem on a pipe, with a round head and display (0.25 m tall). Sits on a pipeline. Synonyms: pressure sensor, temperature sensor, pressure transmitter, gauge, probe.'),
 ]
 
 
@@ -1818,20 +1917,24 @@ def main():
     for model_id, name, build, description in MODELS:
         reset()
         model = build()
-        mounted = model.mounted
+        mounted, pipe_z = model.mounted, model.pipe_z
         obj = model.build(model_id)
         w, d, h = measure(obj)
+        bottom = 0 if mounted else min((obj.matrix_world @ Vector(c))[2] for c in obj.bound_box)
+        h = round(h - bottom, 2) + 0  # a pipe fitting is drawn around z = 0, so part of it is below
         if not only or model_id in only:
             export(obj, os.path.join(OUT, f'{model_id}.glb'))
             render_preview(obj, os.path.join(OUT, 'previews', f'{model_id}.png'))
             print(f'built {model_id}: {w} × {d} × {h} m')
         flag = ', true' if mounted else ''
+        if pipe_z is not None:
+            flag = f", {'true' if mounted else 'false'}, {round(pipe_z - bottom, 3)}"
         rows.append(f"  [{ts_string(model_id)}, {ts_string(name)}, {w}, {d}, {h}, {ts_string(description)}{flag}],")
     os.makedirs(os.path.dirname(CATALOG), exist_ok=True)
     with open(CATALOG, 'w') as f:
         f.write('// Generated by scripts/blender/gas_kit.py. Do not edit by hand.\n\n')
-        f.write('/** [model file name, display name, width (x), depth (plan y), height (top above the floor), description, mounted?], meters. */\n')
-        f.write('export const GAS_MODELS: readonly (readonly [string, string, number, number, number, string, boolean?])[] = [\n')
+        f.write('/** [model file name, display name, width (x), depth (plan y), height (top above the floor), description, mounted?, pipe connection height?], meters. */\n')
+        f.write('export const GAS_MODELS: readonly (readonly [string, string, number, number, number, string, boolean?, number?])[] = [\n')
         f.write('\n'.join(rows) + '\n];\n')
     print(f'{len(rows)} models in catalog → {os.path.relpath(CATALOG, ROOT)}')
 
