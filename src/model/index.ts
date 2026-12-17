@@ -6,6 +6,7 @@
 export * from './types';
 export * from './geometry';
 export {
+  fittingOptions,
   indexAssets,
   kitAssetId,
   kitAssets,

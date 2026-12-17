@@ -2,7 +2,7 @@ import { Emitter } from '../core/emitter';
 import { POINT_GLYPHS, pointShape, type PointShape } from '../core/shapes';
 import { centerDuration, easeOutCubic, type CenterOnOptions, type CenterOnTarget } from '../core/motion';
 import { History } from '../core/history';
-import { indexAssets, markerFootprint, type ModelAsset } from '../model/assets';
+import { fittingOptions, indexAssets, markerFootprint, type ModelAsset } from '../model/assets';
 import {
   constrainAngle,
   distance,
@@ -838,16 +838,8 @@ export class FloorplanEditor {
   }
 
   private syncPipes(level: Level): void {
-    syncPipelineLinks(level, { fittingOffset: this.fittingOffset });
+    syncPipelineLinks(level, fittingOptions(this.assets));
   }
-
-  /** Fittings sit centered on the pipe: half the model height (none for mounted or unknown models). */
-  private fittingOffset = (marker: Marker): number | null => {
-    if (!marker.model) return 0;
-    const asset = this.assets.get(marker.model);
-    if (!asset || asset.mounted) return null;
-    return (asset.size.height * (marker.scale ?? 1)) / 2;
-  };
 
   private restore(plan: FloorPlan): void {
     this.plan = plan;
