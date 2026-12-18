@@ -31,8 +31,18 @@ export interface ResolvedFocus {
 /** A point's live position, provided by the viewer's point layers. */
 export type PointLookup = (layerId: string, id: string) => { levelId: string; position: Point; height: number; radius: number } | null;
 
-/** Resolves a target against the plan (and the point layers), or null when it doesn't exist. */
-export function resolveFocus(plan: FloorPlan, target: FocusTarget, points: PointLookup): ResolvedFocus | null {
+/** The footprint of a marker's 3D model (half its larger side, scale applied), or null for a glyph. */
+export type MarkerLookup = (markerId: string) => { radius: number } | null;
+
+/** A highlight this far or more above the floor also gets a line down to the floor. */
+export const DROP_LINE_MIN_HEIGHT = 0.3;
+
+/**
+ * Resolves a target against the plan (and the point layers), or null when it doesn't exist. A
+ * marker is highlighted at its own height (`elevation`), around its model's footprint when
+ * `markers` knows it, so a fitting on a ceiling pipe gets its ring up there.
+ */
+export function resolveFocus(plan: FloorPlan, target: FocusTarget, points: PointLookup, markers?: MarkerLookup): ResolvedFocus | null {
   if (target.kind === 'point') {
     const p = points(target.layerId, target.id);
     return p && { levelId: p.levelId, center: p.position, height: p.height, shape: { type: 'ring', radius: p.radius * 2 + 0.3 } };
@@ -70,7 +80,11 @@ export function resolveFocus(plan: FloorPlan, target: FocusTarget, points: Point
       }
     } else {
       const marker = level.markers.find((m) => m.id === target.id);
-      if (marker) return { levelId: level.id, center: { ...marker.position }, height: 0, shape: { type: 'ring', radius: 0.7 } };
+      if (marker) {
+        const model = markers?.(marker.id);
+        const radius = model ? Math.max(0.3, model.radius + 0.15) : 0.7;
+        return { levelId: level.id, center: { ...marker.position }, height: marker.elevation ?? 0, shape: { type: 'ring', radius } };
+      }
     }
   }
   return null;
@@ -78,7 +92,9 @@ export function resolveFocus(plan: FloorPlan, target: FocusTarget, points: Point
 
 /**
  * The highlight for a resolved target, in level-local coordinates: a flat ring, or a flat ribbon
- * along an outline. Drawn on top of everything (no depth test) and not pickable.
+ * along an outline. A ring at least `DROP_LINE_MIN_HEIGHT` above the floor also gets a thin line
+ * down to the floor, so a target under the ceiling can be told from one standing below it. Drawn
+ * on top of everything (no depth test) and not pickable.
  */
 export function buildHighlight(focus: ResolvedFocus, color: THREE.Color): THREE.Mesh {
   const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
@@ -116,5 +132,16 @@ export function buildHighlight(focus: ResolvedFocus, color: THREE.Color): THREE.
   mesh.name = 'focus-highlight';
   mesh.renderOrder = 10;
   mesh.raycast = () => undefined;
+  if (focus.shape.type === 'ring' && focus.height >= DROP_LINE_MIN_HEIGHT) {
+    const length = focus.height;
+    const line = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, length, 8).translate(focus.center.x, length / 2, focus.center.y),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthTest: false, depthWrite: false }),
+    );
+    line.name = 'focus-drop-line';
+    line.renderOrder = 10;
+    line.raycast = () => undefined;
+    mesh.add(line);
+  }
   return mesh;
 }

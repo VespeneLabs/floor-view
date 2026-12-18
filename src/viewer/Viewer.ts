@@ -170,6 +170,27 @@ interface HeatmapLevel {
 /** Max pointer travel (px) between down and up that still counts as a click. */
 const CLICK_TOLERANCE = 4;
 const HOVER_EMISSIVE = new THREE.Color('#2a3550');
+const BLACK = new THREE.Color(0x000000);
+/** How strongly a focused marker glows in the focus color (its emissive is the color times this). */
+const FOCUS_GLOW = 0.55;
+
+/** The object a hover lights up for a picked mesh: its whole 3D model or pipeline, else the mesh. */
+function hoverTarget(mesh: THREE.Mesh): THREE.Object3D {
+  let slot: THREE.Object3D | null = mesh;
+  while (slot && !slot.userData.modelSlot && !slot.userData.pipeline) slot = slot.parent;
+  return slot ?? mesh;
+}
+
+/** Sets the emissive color of every mesh material under `object`. */
+function setEmissive(object: THREE.Object3D, color: THREE.Color): void {
+  object.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      (mat as THREE.MeshStandardMaterial).emissive?.copy(color);
+    }
+  });
+}
 
 /**
  * Interactive 2D/3D floor plan viewer backed by Three.js.
@@ -245,6 +266,8 @@ export class FloorplanViewer {
   /** Heatmap layer id → level id → its mesh, cached grid (room mask) and pixel buffer. */
   private heatmaps = new Map<string, Map<string, HeatmapLevel>>();
   private focusState: { target: FocusTarget; color: string; mesh: THREE.Mesh | null; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  /** The marker object (model slot or glyph) that glows in the focus color, and that color. */
+  private focusGlow: { object: THREE.Object3D; color: THREE.Color } | null = null;
   private underlay: { spec: Underlay; levelId?: string; mesh: THREE.Mesh } | null = null;
   private mode: ViewMode;
   private level: LevelSelection;
@@ -801,7 +824,7 @@ export class FloorplanViewer {
    */
   focus(target: FocusTarget, options: FocusOptions = {}): boolean {
     if (!this.plan) return false;
-    const resolved = resolveFocus(this.plan, target, this.lookupPoint);
+    const resolved = resolveFocus(this.plan, target, this.lookupPoint, this.lookupMarker);
     if (!resolved) return false;
     if (!this.visibleLevelIds().has(resolved.levelId)) this.setLevel(resolved.levelId);
 
@@ -825,7 +848,7 @@ export class FloorplanViewer {
    */
   frame(targets: readonly FocusTarget[], options: FrameOptions = {}): boolean {
     if (!this.plan) return false;
-    const resolved = resolveFrame(this.plan, targets, this.lookupPoint);
+    const resolved = resolveFrame(this.plan, targets, this.lookupPoint, this.lookupMarker);
     if (!resolved) return false;
     if (!this.visibleLevelIds().has(resolved.levelId)) this.setLevel(resolved.levelId);
 
@@ -897,6 +920,7 @@ export class FloorplanViewer {
 
   /** Remove the `focus()` highlight. */
   clearHighlight(): void {
+    this.setFocusGlow(null);
     if (!this.focusState) return;
     if (this.focusState.timer) clearTimeout(this.focusState.timer);
     if (this.focusState.mesh) {
@@ -1237,6 +1261,8 @@ export class FloorplanViewer {
     slot.slot.add(instance);
     // A fill level is placed by the model's world bounds, known only now that it is in the scene.
     if (this.levels.has(slot.markerId)) applyModelStyle(instance, this.modelStyle(slot));
+    // A model that loads after its marker was focused takes the glow (and the ring its size).
+    if (this.focusState?.target.kind === 'marker' && this.focusState.target.id === slot.markerId) this.updateHighlight();
     this.requestRender();
   }
 
@@ -1546,12 +1572,55 @@ export class FloorplanViewer {
       disposeObject(state.mesh);
       state.mesh = null;
     }
-    const resolved = resolveFocus(this.plan, state.target, this.lookupPoint);
+    const resolved = resolveFocus(this.plan, state.target, this.lookupPoint, this.lookupMarker);
     const group = resolved && this.built.find((b) => b.levelId === resolved.levelId)?.group;
     if (!resolved || !group) return;
     state.mesh = buildHighlight(resolved, toThreeColor(state.color));
     group.add(state.mesh);
+    this.applyFocusGlow();
     this.requestRender();
+  }
+
+  /** Half the larger side of a marker's 3D model, scale applied; null for a glyph. */
+  private lookupMarker = (markerId: string) => {
+    for (const b of this.built) {
+      const slot = b.models.find((m) => m.markerId === markerId);
+      if (slot) return { radius: (Math.max(slot.asset.size.width, slot.asset.size.depth) * slot.scale) / 2 };
+    }
+    return null;
+  };
+
+  /** Lights up the focused marker (its whole model, or its glyph) in the focus color. */
+  private applyFocusGlow(): void {
+    const state = this.focusState;
+    if (!state || state.target.kind !== 'marker') return this.setFocusGlow(null);
+    const id = state.target.id;
+    const object = this.built.map((b) => b.markers.get(id)).find((o) => o !== undefined) ?? null;
+    this.setFocusGlow(object && { object, color: toThreeColor(state.color).multiplyScalar(FOCUS_GLOW) });
+  }
+
+  private setFocusGlow(glow: { object: THREE.Object3D; color: THREE.Color } | null): void {
+    const previous = this.focusGlow;
+    this.focusGlow = glow;
+    if (previous && previous.object !== glow?.object) setEmissive(previous.object, this.isHovered(previous.object) ? HOVER_EMISSIVE : BLACK);
+    if (glow) setEmissive(glow.object, glow.color);
+    this.requestRender();
+  }
+
+  /** Whether the hovered mesh belongs to `object` (a model slot or a glyph). */
+  private isHovered(object: THREE.Object3D): boolean {
+    let o: THREE.Object3D | null = this.hoveredMesh;
+    while (o && o !== object) o = o.parent;
+    return o !== null;
+  }
+
+  /** The emissive a model or glyph goes back to when the pointer leaves it. */
+  private restingEmissive(mesh: THREE.Mesh): THREE.Color {
+    const glow = this.focusGlow;
+    if (!glow) return BLACK;
+    let o: THREE.Object3D | null = mesh;
+    while (o && o !== glow.object) o = o.parent;
+    return o ? glow.color : BLACK;
   }
 
   /** Recompute every room floor color from its base color and the room layers. */
@@ -1654,21 +1723,10 @@ export class FloorplanViewer {
   }
 
   private setHover(mesh: THREE.Mesh | null): void {
-    const setEmissive = (m: THREE.Mesh | null, color: THREE.Color | number) => {
-      // A part of a 3D model (or of a pipeline) lights up the whole model (or pipeline).
-      let slot: THREE.Object3D | null = m;
-      while (slot && !slot.userData.modelSlot && !slot.userData.pipeline) slot = slot.parent;
-      const meshes: THREE.Mesh[] = [];
-      if (slot) slot.traverse((o) => void ((o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh)));
-      else if (m) meshes.push(m);
-      for (const target of meshes) {
-        for (const mat of Array.isArray(target.material) ? target.material : [target.material]) {
-          (mat as THREE.MeshStandardMaterial).emissive?.set(color);
-        }
-      }
-    };
-    setEmissive(this.hoveredMesh, 0x000000);
-    setEmissive(mesh, HOVER_EMISSIVE);
+    // A part of a 3D model (or of a pipeline) lights up the whole model (or pipeline). The focused
+    // marker keeps its focus glow under the pointer and gets it back when the pointer leaves.
+    if (this.hoveredMesh) setEmissive(hoverTarget(this.hoveredMesh), this.restingEmissive(this.hoveredMesh));
+    if (mesh && this.restingEmissive(mesh) === BLACK) setEmissive(hoverTarget(mesh), HOVER_EMISSIVE);
     this.hoveredMesh = mesh;
     this.requestRender();
   }

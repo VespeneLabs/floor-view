@@ -1,5 +1,5 @@
 import type { FloorPlan, Point } from '../model/types';
-import { resolveFocus, type FocusOptions, type FocusTarget, type PointLookup, type ResolvedFocus } from './focus';
+import { resolveFocus, type FocusOptions, type FocusTarget, type MarkerLookup, type PointLookup, type ResolvedFocus } from './focus';
 
 export interface FrameOptions {
   /** Free space kept around the targets, in CSS px. Default 48. */
@@ -67,10 +67,10 @@ export interface ResolvedFrame {
  * other levels are left out, so a pair split across levels frames the first one. Each target
  * counts with its highlight shape (a ring's radius, an outline's points). Null when none exists.
  */
-export function resolveFrame(plan: FloorPlan, targets: readonly FocusTarget[], points: PointLookup): ResolvedFrame | null {
+export function resolveFrame(plan: FloorPlan, targets: readonly FocusTarget[], points: PointLookup, markers?: MarkerLookup): ResolvedFrame | null {
   let frame: ResolvedFrame | null = null;
   for (const target of targets) {
-    const resolved = resolveFocus(plan, target, points);
+    const resolved = resolveFocus(plan, target, points, markers);
     if (!resolved || (frame && resolved.levelId !== frame.levelId)) continue;
     frame ??= { levelId: resolved.levelId, first: target, targets: [], min: { x: Infinity, y: Infinity }, max: { x: -Infinity, y: -Infinity }, height: 0 };
     frame.targets.push(resolved);
