@@ -238,6 +238,29 @@ describe('focus', () => {
     });
   });
 
+  it('highlights a marker at its own height, around its model', () => {
+    const level = plan.levels[0]!;
+    const withFitting = { ...plan, levels: [{ ...level, markers: [...level.markers, { id: 'meter', name: 'Meter', position: { x: 2, y: 1 }, elevation: 2.66 }] }, ...plan.levels.slice(1)] };
+    expect(resolveFocus(withFitting, { kind: 'marker', id: 'meter' }, noPoints)).toMatchObject({ center: { x: 2, y: 1 }, height: 2.66, shape: { type: 'ring', radius: 0.7 } });
+    const model = (id: string) => (id === 'meter' ? { radius: 0.17 } : null);
+    expect(resolveFocus(withFitting, { kind: 'marker', id: 'meter' }, noPoints, model)?.shape).toEqual({ type: 'ring', radius: 0.32 });
+    // A tiny model still gets a ring that can be seen.
+    expect(resolveFocus(withFitting, { kind: 'marker', id: 'meter' }, noPoints, () => ({ radius: 0.02 }))?.shape).toEqual({ type: 'ring', radius: 0.3 });
+  });
+
+  it('draws a line down to the floor under a raised target only', () => {
+    const raised = buildHighlight({ levelId: 'l', center: { x: 2, y: 1 }, height: 2.66, shape: { type: 'ring', radius: 0.3 } }, new THREE.Color('#22d3ee'));
+    const line = raised.getObjectByName('focus-drop-line')!;
+    const box = new THREE.Box3().setFromObject(line);
+    expect(box.min.y).toBeCloseTo(0);
+    expect(box.max.y).toBeCloseTo(2.66);
+    expect(box.getCenter(new THREE.Vector3()).x).toBeCloseTo(2);
+    const raycaster = new THREE.Raycaster(new THREE.Vector3(2, 1, -5), new THREE.Vector3(0, 0, 1));
+    expect(raycaster.intersectObject(raised, true)).toEqual([]);
+    const low = buildHighlight({ levelId: 'l', center: { x: 2, y: 1 }, height: 0.2, shape: { type: 'ring', radius: 0.3 } }, new THREE.Color('#22d3ee'));
+    expect(low.getObjectByName('focus-drop-line')).toBeUndefined();
+  });
+
   it('returns null for missing targets', () => {
     expect(resolveFocus(plan, { kind: 'room', id: 'nope' }, noPoints)).toBeNull();
     expect(resolveFocus(plan, { kind: 'room', id: 'room_meeting', levelId: 'level_first' }, noPoints)).toBeNull();
